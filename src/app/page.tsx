@@ -1,69 +1,118 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useEffect, useMemo, useState } from "react";
+import { Search } from "lucide-react";
+import { User } from "@/types/user";
+import { getUsers, ApiError } from "@/app/lib/api";
+import { Input } from "@/components/ui/input";
+import { UserCard } from "@/components/user-card";
+import { UserCardSkeleton } from "@/components/user-card-skeleton";
+import { ErrorPanel } from "@/components/error-panel";
+
+export default function HomePage() {
+  const [users, setUsers] = useState<User[]>([]);
+  const [status, setStatus] = useState<"loading" | "error" | "ready">(
+    "loading"
+  );
+  const [errorMessage, setErrorMessage] = useState("");
+  const [query, setQuery] = useState("");
+
+  async function load() {
+    setStatus("loading");
+    try {
+      const data = await getUsers(30);
+      setUsers(data);
+      setStatus("ready");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError
+          ? err.message
+          : "Something went wrong while reaching the server."
+      );
+      setStatus("error");
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((u) =>
+      [
+        u.firstName,
+        u.lastName,
+        u.email,
+        u.company?.title,
+        u.company?.department,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [users, query]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div className="mb-8 max-w-xl">
+        <p className="font-mono text-xs uppercase tracking-widest text-primary">
+          {status === "ready" ? `${users.length} entries on file` : "Roster"}
+        </p>
+        <h1 className="mt-1 font-display text-3xl font-bold tracking-tight sm:text-4xl">
+          Directory
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Browse the roster below, or search by name, email, title, or
+          department. Click any entry to open its full card.
+        </p>
+      </div>
+
+      <div className="relative mb-6 max-w-sm">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search the roster…"
+          className="pl-9"
+          disabled={status !== "ready"}
+          aria-label="Search users"
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+      </div>
+
+      {status === "loading" && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <UserCardSkeleton key={i} />
+          ))}
+        </div>
+      )}
+
+      {status === "error" && (
+        <div className="py-12">
+          <ErrorPanel message={errorMessage} onRetry={load} />
+        </div>
+      )}
+
+      {status === "ready" && filtered.length === 0 && (
+        <div className="rounded-md border border-dashed border-border py-16 text-center">
+          <p className="font-display text-lg font-semibold">No matches</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Nobody in the roster matches &ldquo;{query}&rdquo;. Try a
+            different search.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+
+      {status === "ready" && filtered.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filtered.map((user) => (
+            <UserCard key={user.id} user={user} />
+          ))}
         </div>
-      </main>
+      )}
     </div>
   );
 }
